@@ -32,8 +32,33 @@ Configuration ») : le flash remplace le firmware de Blackymas.
 ### Voie Wi-Fi (sans câble)
 
 1. **Télécharger** `nspanel_haui_ota.bin` dans la section *Assets* de la version v0.5.8.
-2. **Activer l'interface web du firmware actuel** : ESPHome → *Edit* sur la carte du NSPanel, dans la zone `##### My customization - Start #####` ajouter
-   `web_server:` puis *Save* → *Install* → *Wirelessly*. Redémarrer, puis ouvrir l'adresse IP du panneau dans un navigateur.
+2. **Activer l'envoi de fichier par la page web du firmware actuel.** Depuis ESPHome 2025.7.0, `web_server:` seul n'ajoute plus le formulaire « OTA Update » : il faut
+   **aussi** la plateforme OTA `web_server` (<https://esphome.io/components/ota/web_server/>). ESPHome → *Edit* sur la carte du NSPanel, puis :
+
+   - garde `web_server:` (il peut déjà y être, comme dans `nspanel.yaml` : `port: 80`, `version: 1`) ;
+   - **transforme le bloc `ota:` en liste** et ajoute la plateforme. Un bloc existant écrit sous forme simple :
+
+     ```yaml
+     ota:
+       platform: esphome
+       password: !secret ota_password
+     ```
+
+     devient :
+
+     ```yaml
+     ota:
+       - platform: esphome
+         password: !secret ota_password
+       - platform: web_server
+     ```
+
+     (s'il n'y a pas de bloc `ota:`, écris seulement `ota:` puis `  - platform: web_server`). Ne crée pas un deuxième `ota:` : ESPHome refuse une clé en double.
+   - *Save* → *Install* → *Wirelessly*. Une fois le panneau redémarré, ouvre son adresse IP dans un navigateur : le formulaire **OTA Update** apparaît.
+   - Si le formulaire n'apparaît toujours pas avec `version: 1`, retire cette ligne (l'interface par défaut est plus récente) puis réinstalle.
+
+   Sans `auth:` sous `web_server:`, toute personne du réseau peut envoyer un firmware par cette page : fais la migration sans attendre, puis retire `web_server` et sa plateforme OTA
+   (le firmware HAUI les remplace).
 3. **Envoyer le fichier** : section *OTA Update* de cette page web → choisir `nspanel_haui_ota.bin` → *Update*. Attendre 1 à 2 minutes sans couper le courant.
 
 ### Après le flash (les deux voies)

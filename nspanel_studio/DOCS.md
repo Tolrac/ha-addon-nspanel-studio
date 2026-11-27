@@ -32,11 +32,21 @@ Configuration ») : le flash remplace le firmware de Blackymas.
 ### Voie Wi-Fi (sans câble)
 
 1. **Télécharger** `nspanel_haui_ota.bin` dans la section *Assets* de la version v0.5.8.
-2. **Activer l'envoi de fichier par la page web du firmware actuel.** Depuis ESPHome 2025.7.0, `web_server:` seul n'ajoute plus le formulaire « OTA Update » : il faut
-   **aussi** la plateforme OTA `web_server` (<https://esphome.io/components/ota/web_server/>). ESPHome → *Edit* sur la carte du NSPanel, puis :
+2. **Ajouter l'OTA par la page web au firmware actuel**, d'après la page officielle <https://esphome.io/components/ota/web_server/> (ESPHome 2025.7.0 ou plus
+   récent : `web_server:` seul n'ajoute plus l'envoi de fichier, il faut la plateforme OTA `web_server`). ESPHome → *Edit* sur la carte du NSPanel, puis :
 
-   - garde `web_server:` (il peut déjà y être, comme dans `nspanel.yaml` : `port: 80`, `version: 1`) ;
-   - **transforme le bloc `ota:` en liste** et ajoute la plateforme. Un bloc existant écrit sous forme simple :
+   - **`web_server:`** : garde-le (il est déjà dans ton `nspanel.yaml`, avec `port: 80`) et **ajoute une authentification** : sans elle, toute personne du réseau peut envoyer un
+     firmware par cette page (la documentation le déconseille fortement). Ajoute `web_password: "ton-mot-de-passe"` dans les *Secrets* d'ESPHome, puis :
+
+     ```yaml
+     web_server:
+       port: 80
+       auth:
+         username: admin
+         password: !secret web_password
+     ```
+
+   - **`ota:`** : transforme le bloc en **liste** et ajoute la plateforme. Un bloc écrit sous forme simple :
 
      ```yaml
      ota:
@@ -53,13 +63,16 @@ Configuration ») : le flash remplace le firmware de Blackymas.
        - platform: web_server
      ```
 
-     (s'il n'y a pas de bloc `ota:`, écris seulement `ota:` puis `  - platform: web_server`). Ne crée pas un deuxième `ota:` : ESPHome refuse une clé en double.
-   - *Save* → *Install* → *Wirelessly*. Une fois le panneau redémarré, ouvre son adresse IP dans un navigateur : le formulaire **OTA Update** apparaît.
-   - Si le formulaire n'apparaît toujours pas avec `version: 1`, retire cette ligne (l'interface par défaut est plus récente) puis réinstalle.
+     (un seul `ota:` : ESPHome refuse une clé en double.)
+   - *Save* → *Install* → *Wirelessly*, et attends le redémarrage du panneau.
+3. **Envoyer le fichier** (d'après la même page) :
+   1. ouvre `http://<adresse-IP-du-panneau>/` ou `http://nspanel.local/` dans un navigateur, et saisis l'identifiant et le mot de passe `auth` ;
+   2. descends jusqu'à la section **OTA Update** ;
+   3. *Choose File* → `nspanel_haui_ota.bin` (c'est un fichier OTA ; ESPHome demande `firmware.bin` ou `firmware.ota.bin`, jamais un fichier *factory* : n'utilise pas `nspanel_haui.bin`) ;
+   4. *Update* : l'interface peut ne plus répondre pendant l'envoi, c'est normal ; le panneau redémarre tout seul sur le nouveau firmware. Ne coupe pas l'alimentation (1 à 2 minutes).
 
-   Sans `auth:` sous `web_server:`, toute personne du réseau peut envoyer un firmware par cette page : fais la migration sans attendre, puis retire `web_server` et sa plateforme OTA
-   (le firmware HAUI les remplace).
-3. **Envoyer le fichier** : section *OTA Update* de cette page web → choisir `nspanel_haui_ota.bin` → *Update*. Attendre 1 à 2 minutes sans couper le courant.
+   Si le formulaire **OTA Update** n'apparaît pas : vérifie que l'installation *Wirelessly* s'est bien terminée et que ESPHome est en 2025.7.0 ou plus. La documentation ne dit rien de
+   `version: 1` sous `web_server:` ; essaie sans cette ligne si rien n'apparaît.
 
 ### Après le flash (les deux voies)
 

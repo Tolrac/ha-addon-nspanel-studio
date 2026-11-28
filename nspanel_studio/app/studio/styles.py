@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from haui.mapping.color import _ICON_COLOR_PALETTES, COLORS
+from haui.mapping.color import _ICON_COLOR_PALETTES, BUILTIN_THEMES, COLORS
 
 TILE_STYLES = {"": "Standard (HAUI)", "aqua_pro": "Aqua Pro"}
 
@@ -79,3 +79,6 @@ def apply_tile_style(panels: list[dict[str, Any]], tile_style: str) -> None:
                 continue
             for field, (on, off) in _TILE.items():
                 item.setdefault(field, _by_state(on, off))
+
+
+ALL_THEMES: dict[str, dict[str, Any]] = {**BUILTIN_THEMES, **STUDIO_THEMES}

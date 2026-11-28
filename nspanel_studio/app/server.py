@@ -27,12 +27,14 @@ from aiohttp import ClientSession, web
 sys.path.insert(0, str(Path(__file__).parent))
 
 from studio.hass import HAError, HassClient  # noqa: E402
+from studio.compat import StudioHass  # noqa: E402
+from studio.haui_api import HauiApi, register as register_haui  # noqa: E402
 from studio.manager import Manager, Storage  # noqa: E402
 
 BASE = Path(__file__).parent
 OPTIONS_FILE = Path(os.environ.get("OPTIONS_FILE", "/data/options.json"))
 OPTIONS = json.loads(OPTIONS_FILE.read_text()) if OPTIONS_FILE.exists() else {}
-VERSION = "0.7.4"
+VERSION = "0.8.0"
 ALLOWED_PEERS = {"172.30.32.2", "127.0.0.1", "::1"}
 
 logging.basicConfig(level=getattr(logging, str(OPTIONS.get("log_level", "info")).upper(), logging.INFO), format="%(asctime)s %(levelname)s %(message)s")
@@ -69,6 +71,12 @@ async def no_cache(request, response):
 
 
 async def index(request):
+    """L'éditeur HAUI ; `<base>` le fait résoudre ses fichiers dans `static/` (le chemin ingress est relatif)."""
+    html = (BASE / "static" / "editor.html").read_text(encoding="utf-8").replace("<head>", '<head><base href="static/">', 1)
+    return web.Response(text=html, content_type="text/html")
+
+
+async def legacy(request):
     return web.FileResponse(BASE / "static" / "index.html")
 
 
@@ -165,11 +173,13 @@ async def on_start(app):
     app["session"] = ClientSession()
     app["hass"] = HassClient(app["session"], asyncio.get_running_loop())
     app["manager"] = Manager(app["hass"], Storage())
+    app["studio"] = StudioHass(app["manager"])
     app["task"] = asyncio.create_task(app["hass"].run())
 
 
 async def on_stop(app):
     app["task"].cancel()
+    await app["studio"].ws.stop()
     await app["manager"].stop_all()
     await app["session"].close()
 
@@ -182,6 +192,7 @@ def make_app():
     pre = "/{_pre:/*}"
     app.router.add_get(pre, index)
     app.router.add_get(pre + "app", index)
+    app.router.add_get(pre + "legacy", legacy)
     app.router.add_get(pre + "api/state", api_state)
     app.router.add_get(pre + "api/panel_types", api_panel_types)
     app.router.add_get(pre + "api/themes", api_themes)
@@ -196,6 +207,7 @@ def make_app():
     app.router.add_put(pre + "api/devices/{name}/updates/settings", api_update_settings)
     app.router.add_get(pre + "api/devices/{name}/updates/{op:releases}", api_update_op)
     app.router.add_post(pre + "api/devices/{name}/updates/{op:check|install|repair|control}", api_update_op)
+    register_haui(app, pre, HauiApi(app))
     app.router.add_get(pre + "static/{name:.+}", static_file)
     return app
 

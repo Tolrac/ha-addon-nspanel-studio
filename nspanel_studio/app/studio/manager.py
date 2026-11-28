@@ -156,6 +156,12 @@ class Manager:
         self.storage.remove_device(name)
         self.errors.pop(name, None)
 
+    async def reload_removed(self, name: str) -> None:
+        """Arrête un appareil qui n'est plus dans le stockage (retiré par l'éditeur)."""
+        async with self._lock:
+            await self._stop(name)
+            self.errors.pop(name, None)
+
     async def set_config(self, name: str, config: dict[str, Any]) -> None:
         unknown = [k for k in config if k not in DEVICE_CONFIG or k in ("panels", "name")]
         if unknown:
@@ -245,6 +251,20 @@ class Manager:
         await self.reload(name)
 
     # ---- vues pour l'interface
+    async def full_status(self, name: str) -> dict[str, Any]:
+        """Statut complet pour l'éditeur (celui du cœur) ; un appareil sans application reçoit un statut minimal."""
+        app = self.apps.get(name)
+        if app is not None:
+            try:
+                status = await asyncio.wait_for(app.async_run_on_worker(app.get_device_status), 8)
+                status["device_info"].setdefault("temperature_entity_id", None)
+                return status
+            except Exception as err:  # noqa: BLE001
+                log.warning("Statut de %s indisponible : %s", name, err)
+        return {"connected": False, "connection_state": "disabled" if app is None else "unknown", "current_page": "", "current_panel": "",
+                "logs": [], "device_info": {"name": name, "tft_version": "", "tft_required_version": "", "display_baud": None, "yaml_version": "", "ip": "",
+                                             "ssid": "", "rssi": None, "temperature_entity_id": None, "last_panel_update": None, "last_connection": None}}
+
     def offline_hint(self, name: str) -> str:
         """Pourquoi un appareil ne peut pas se connecter : le nom ne correspond à aucun panneau ESPHome connecté à Home Assistant."""
         if not self.hass.connected:

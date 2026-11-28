@@ -57,6 +57,9 @@ class _States:
     def all(self) -> list[State]:
         return list(self._data.values())
 
+    def async_entity_ids(self, domain: str | None = None) -> list[str]:
+        return [e for e in self._data if domain is None or e.startswith(domain + ".")]
+
 
 class _Services:
     def __init__(self, client: HassClient) -> None:
@@ -106,6 +109,7 @@ class HassClient:
         self.entity_registry: list[dict[str, Any]] = []
         self.device_registry: list[dict[str, Any]] = []
         self.service_registry: dict[str, dict[str, Any]] = {}
+        self.area_registry: list[dict[str, Any]] = []
         self.connected = False
         self._ws = None
         self._id = 0
@@ -186,9 +190,9 @@ class HassClient:
         await self.refresh_registries()
 
     async def refresh_registries(self) -> None:
-        for key, cmd in (("entity_registry", "config/entity_registry/list"), ("device_registry", "config/device_registry/list")):
+        for key, cmd in (("entity_registry", "config/entity_registry/list"), ("device_registry", "config/device_registry/list"), ("area_registry", "config/area_registry/list")):
             try:
-                setattr(self, key, await self.call(cmd))
+                setattr(self, key, (await self.call(cmd)) or [])
             except HAError as err:
                 log.debug("%s indisponible : %s", cmd, err)
         try:

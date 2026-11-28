@@ -95,6 +95,8 @@ async def ws_handler(request):
             SUBS[ws][d["event_type"]] = d["id"]
         elif t == "config/entity_registry/list":
             result = []
+        elif t == "config/area_registry/list":
+            result = [{"area_id": "salon", "name": "Salon"}]
         elif t == "config/device_registry/list":
             result = [{"id": DEVICE_ID, "name": NODE, "identifiers": [["esphome", "aa:bb"]]}]
         elif t == "get_services":

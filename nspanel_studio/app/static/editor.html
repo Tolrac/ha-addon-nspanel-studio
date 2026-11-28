@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Studio NSPanel</title>
+  <style>
+    :root {
+      --primary-color: #03a9f4; --text-primary-color: #fff; --primary-background-color: #fafafa; --card-background-color: #fff;
+      --secondary-background-color: #e5e5e5; --primary-text-color: #212121; --secondary-text-color: #727272; --divider-color: #e0e0e0;
+      --error-color: #db4437; --success-color: #43a047; --warning-color: #ff9800; --info-color: #039be5; --ha-card-border-radius: 12px;
+    }
+    html, body { margin: 0; height: 100%; background: var(--primary-background-color); color: var(--primary-text-color); font-family: var(--ha-font-family-body, Roboto, system-ui, sans-serif); }
+    nspanel-haui-editor { display: block; min-height: 100%; }
+    #boot { padding: 24px; color: var(--secondary-text-color); }
+  </style>
+</head>
+<body>
+  <div id="boot">Chargement de l'éditeur…</div>
+  <script type="module">
+    import "./shim/ha-elements.js";
+    import { createHass, ENTRY_ID } from "./shim/hass.js";
+
+    // thème Home Assistant copié depuis la page parente (même origine par ingress)
+    const THEME_VARS = ["--primary-background-color", "--card-background-color", "--secondary-background-color", "--primary-text-color", "--secondary-text-color", "--divider-color",
+      "--primary-color", "--text-primary-color", "--error-color", "--success-color", "--warning-color", "--info-color", "--ha-card-border-radius", "--ha-font-family-body",
+      "--ha-card-background", "--ha-card-border-color", "--ha-card-box-shadow", "--state-icon-color", "--icon-button-color"];
+    const syncTheme = () => {
+      try {
+        const cs = getComputedStyle(window.parent.document.documentElement);
+        THEME_VARS.forEach((v) => { const val = cs.getPropertyValue(v).trim(); if (val) document.documentElement.style.setProperty(v, val); });
+      } catch (_) { /* hors de Home Assistant : thème par défaut ci-dessus */ }
+    };
+    syncTheme();
+    try { new MutationObserver(syncTheme).observe(window.parent.document.documentElement, { attributes: true, attributeFilter: ["style", "class"] }); } catch (_) { /* idem */ }
+
+    try {
+      await import("./haui/haui-editor.js");
+      const hass = await createHass();
+      const el = document.createElement("nspanel-haui-editor");
+      el.hass = hass;
+      el.narrow = window.innerWidth < 870;
+      el.route = { prefix: "", path: "" };
+      el.panel = { config: {} };
+      window.addEventListener("resize", () => { el.narrow = window.innerWidth < 870; });
+      document.getElementById("boot").remove();
+      document.body.appendChild(el);
+      window.__haui = { el, hass, ENTRY_ID };
+    } catch (err) {
+      document.getElementById("boot").textContent = "Erreur de chargement de l'éditeur : " + err.message;
+      console.error(err);
+    }
+  </script>
+</body>
+</html>

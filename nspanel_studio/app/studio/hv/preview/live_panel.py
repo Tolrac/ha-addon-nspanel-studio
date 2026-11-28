@@ -1,0 +1,284 @@
+"""Live preview: the editor's view of a running panel, driven by the device's own app.
+
+A live viewer mirrors the hub app of a device (``NSPanelHAUI``): it streams
+the display commands that app sends to the panel and hands the editor's
+touches, swipes, hardware buttons and idle requests to that app once they
+are checked. Nothing is simulated and no second page runs: the app makes its
+normal Home Assistant service calls, so a live viewer acts on real entities.
+The sandbox preview (``virtual_panel.py``) shares nothing with it.
+
+- ``live_panel/subscribe`` attaches a viewer to the device's
+  app and streams its display output, its status and the entity each widget
+  shows (for the editor's entity hover) until the subscription is closed.
+  The first message is ``{"type": "started", ...}``. Attaching replays what
+  the current page was sent since it loaded (its ``load_commands``, then the
+  ESPHome controller's ``page_commands``), so the viewer gets every widget
+  without the panel drawing anything again.
+- ``nspanel_haui/live_panel/event`` passes a touch, swipe or hardware button.
+- ``nspanel_haui/live_panel/action`` toggles the idle page (opening it, or
+  waking the panel back to the panel it covered or home) or resets the
+  inactivity timer.
+
+A save reaches the viewers through ``async_reload_viewers`` after applying
+the new button settings to the physical apps.
+
+Admin only, like the editor itself: a live viewer controls real entities.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+import uuid
+from collections.abc import Awaitable, Callable
+from typing import Any
+
+from haui.abstract.haui_event import HAUIEvent
+from haui.mapping.const import GESTURES, ESPEvent
+from .button_entities import (
+    RELAY_ENTITY_NAMES,
+    ButtonEntities,
+    ButtonSlot,
+    button_entity_ids,
+)
+
+_LOGGER = logging.getLogger(__name__)
+
+# Sink for messages to the browser; must be safe to call from any thread.
+Sink = Callable[[dict[str, Any]], None]
+
+# What a person can do to a real panel.
+_EVENTS = frozenset(
+    {
+        ESPEvent.COMPONENT,
+        ESPEvent.TOUCH_START,
+        ESPEvent.TOUCH_END,
+        ESPEvent.GESTURE,
+        ESPEvent.BUTTON_LEFT,
+        ESPEvent.BUTTON_RIGHT,
+    }
+)
+_COMPONENT_EVENT = re.compile(r"(\d+),(\d+),([01])\Z")
+_TOUCH_END_EVENT = re.compile(r"(\d+),(\d+),(\d+),(\d+)\Z")
+_ACTIONS = ("idle", "reset_interaction_timer")
+
+
+class LivePanel:
+    """One live viewer of a device's app."""
+
+    def __init__(self, hass: Any, source: Any, sink: Sink) -> None:
+        self._hass = hass
+        self._source = source
+        self._sink = sink
+        self._unsubscribes: list[Callable[[], None]] = []
+        self._buttons: ButtonEntities | None = None
+        # Widget name -> entity id, as last sent to the viewer (app worker only).
+        self._entities: dict[str, str] = {}
+        self._stopped = False
+
+    async def async_start(self, session_id: str) -> None:
+        """Seed the viewer with the panel's screen and follow it from then on."""
+        unsubscribes, button_entities = await self._source.async_run_on_worker(
+            self._attach, session_id
+        )
+        self._unsubscribes.extend(unsubscribes)
+        if self._stopped:
+            self.stop()
+            return
+        self._track_buttons(button_entities)
+
+    def stop(self) -> None:
+        """Stop following the app; runs on the event loop."""
+        self._stopped = True
+        for unsubscribe in self._unsubscribes:
+            unsubscribe()
+        self._unsubscribes.clear()
+        if self._buttons is not None:
+            self._buttons.stop()
+            self._buttons = None
+
+    async def async_reload_buttons(self) -> None:
+        """Follow a save: the button settings decide which entities a button shows."""
+        entity_ids = await self._source.async_run_on_worker(button_entity_ids, self._source.device)
+        if not self._stopped:
+            self._track_buttons(entity_ids)
+
+    async def async_event(self, name: str, value: str) -> None:
+        """Check a browser interaction and apply it on the app's worker.
+
+        Raises:
+            ValueError: If the panel is disconnected or a person could not cause it.
+        """
+        await self._source.async_run_on_worker(_dispatch_event, self._source, name, value)
+
+    async def async_slider(self, page_id: int, component_id: int, value: int) -> None:
+        """Apply a browser slider value to the current page's registered control."""
+        await self._source.async_run_on_worker(
+            _dispatch_slider, self._source, page_id, component_id, value
+        )
+
+    async def async_action(self, action: str) -> None:
+        """Toggle the idle page or reset the inactivity timer on the panel.
+
+        Raises:
+            ValueError: If the panel is disconnected or the action is unknown.
+        """
+        await self._source.async_run_on_worker(_dispatch_action, self._source, action)
+
+    # app worker
+
+    def _attach(
+        self, session_id: str
+    ) -> tuple[list[Callable[[], None]], dict[ButtonSlot, str | None]]:
+        """Subscribe and seed in one go, so no display output slips in between.
+
+        Seeding replays the page; a page the app has prepared but not drawn
+        yet (waiting for the display's page event) gets its commands through
+        the subscription.
+        """
+        source = self._source
+        self._sink(
+            {"type": "started", "session_id": session_id, "portrait": source.device.is_portrait}
+        )
+        unsubscribes = [
+            source.subscribe_preview_state(self._on_state),
+            source.subscribe_preview_output(self._on_output),
+        ]
+        self._on_state(source.get_preview_state())
+        page = source.controller["navigation"].page
+        if page is not None:
+            # The page as the panel shows it: what it read while loading, then
+            # what it was sent since. Nothing goes to the panel.
+            self._sink({"type": "commands", "commands": page.load_commands})
+            self._sink({"type": "page", "page": page.page_id})
+            commands = source.controller["esphome"].page_commands()
+            if commands:
+                self._sink({"type": "commands", "commands": commands})
+        self._report_entities()
+        return unsubscribes, button_entity_ids(source.device)
+
+    def _on_state(self, state: dict[str, Any]) -> None:
+        self._sink(
+            {
+                "type": "physical",
+                "idle": state["idle"],
+                "display_state": state["display_state"],
+                "connected": state["connected"],
+                "firmware": state["firmware"],
+                "tft": state["tft"],
+            }
+        )
+        if state.get("event") == ESPEvent.PAGE and state.get("page") is not None:
+            self._sink({"type": "page", "page": int(state["page"])})
+
+    def _on_output(self, command: str, value: Any) -> None:
+        if command == "send_command":
+            self._sink({"type": "commands", "commands": [value]})
+        elif command == "send_commands":
+            self._sink({"type": "commands", "commands": list(value)})
+        elif command == "goto_page":
+            self._sink({"type": "page", "page": int(value)})
+        self._report_entities()
+
+    def _report_entities(self) -> None:
+        """Tell the viewer which widgets show which entity, when that changes.
+
+        A page's entities only change when it draws, so checking after every
+        display output catches each change.
+        """
+        page = self._source.controller["navigation"].page
+        entities = page.entity_map() if page is not None and page.panel is not None else {}
+        if entities != self._entities:
+            self._entities = entities
+            self._sink({"type": "entities", "map": entities})
+
+    # event loop
+
+    def _track_buttons(self, entity_ids: dict[ButtonSlot, str | None]) -> None:
+        if self._buttons is None:
+            self._buttons = ButtonEntities(self._hass, self._sink)
+        self._buttons.track(entity_ids)
+
+
+def _require_connected(source: Any) -> None:
+    connection = source.controller.get("connection")
+    if connection is None or not connection.is_connected:
+        raise ValueError("The physical device is disconnected")
+
+
+def _dispatch_event(source: Any, name: str, value: str) -> None:
+    """Check one browser interaction and apply it; runs on the app's worker."""
+    _require_connected(source)
+    if name not in _EVENTS:
+        raise ValueError(f"Event not allowed in live mode: {name}")
+
+    device = source.device
+    if name == ESPEvent.COMPONENT:
+        match = _COMPONENT_EVENT.fullmatch(value)
+        page = source.controller["navigation"].page
+        if not match or page is None:
+            raise ValueError("Invalid component event")
+        page_id, component_id, _button_state = map(int, match.groups())
+        if page_id != page.page_id or not any(
+            component.id == component_id for component in page.COMPONENTS.values()
+        ):
+            raise ValueError("Component is not on the physical panel's current page")
+    elif name == ESPEvent.TOUCH_START:
+        if value not in ("", "1"):
+            raise ValueError("Invalid touch-start event")
+        if value == "":
+            device.reset_interaction_timer()
+    elif name == ESPEvent.TOUCH_END:
+        match = _TOUCH_END_EVENT.fullmatch(value)
+        if not match:
+            raise ValueError("Invalid touch-end event")
+        x1, y1, x2, y2 = map(int, match.groups())
+        width, height = (320, 480) if device.is_portrait else (480, 320)
+        if any(x < 1 or y < 1 or x >= width or y >= height for x, y in ((x1, y1), (x2, y2))):
+            raise ValueError("Touch coordinates are outside the physical display")
+    elif name == ESPEvent.GESTURE:
+        if value not in GESTURES:
+            raise ValueError("Invalid gesture")
+    else:
+        if value not in ("0", "1"):
+            raise ValueError("Invalid hardware-button event")
+        if value == "1":
+            device.reset_interaction_timer()
+            side = "left" if name == ESPEvent.BUTTON_LEFT else "right"
+            # The firmware switches the relay itself when the real button is
+            # pressed in relay mode; a button pressed in the editor has to.
+            if device.get(f"use_relay_{side}", True):
+                relay = device.find_esphome_entity_id("switch", RELAY_ENTITY_NAMES[side])
+                if relay:
+                    source.call_service("switch.toggle", target={"entity_id": relay})
+
+    source.callback_event(HAUIEvent(name, value))
+
+
+def _dispatch_slider(source: Any, page_id: int, component_id: int, value: int) -> None:
+    """Validate and apply one live-preview slider value on the app worker."""
+    _require_connected(source)
+    page = source.controller["navigation"].page
+    if page is None or page.page_id != page_id:
+        raise ValueError("Slider is not on the physical panel's current page")
+    page.dispatch_slider_value(component_id, value)
+
+
+def _dispatch_action(source: Any, action: str) -> None:
+    """Apply a live action; runs on the app's worker."""
+    _require_connected(source)
+    if action == "reset_interaction_timer":
+        source.device.reset_interaction_timer()
+    elif action == "idle":
+        navigation = source.controller["navigation"]
+        if navigation.idle_panel_active:
+            # Waking is an interaction, as the wakeup service does it: restore
+            # the firmware's interaction timer (the display may be dark) and
+            # the hub's inactivity clock before leaving the idle page.
+            source.device.reset_interaction_timer()
+            navigation.reset_activity()
+            navigation.exit_idle_to_prev_or_home(source.device.config)
+        else:
+            navigation.open_idle_panel(True)
+    else:
+        raise ValueError(f"Live action not allowed: {action}")

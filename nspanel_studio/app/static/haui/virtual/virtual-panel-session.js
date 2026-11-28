@@ -1,0 +1,120 @@
+/**
+ * NSPanel HAUI - a sandbox preview session: the browser side of
+ * custom_components/nspanel_haui/websocket_api.py.
+ *
+ * Shows the device's virtual app (panel-session.js does the display): touches
+ * change only simulated states. It answers the hub's widget reads and follows
+ * the idle page, the brightness, sounds and the entity of each widget.
+ */
+import { PanelSession } from './panel-session.js';
+
+export class VirtualPanelSession extends PanelSession {
+  static API = 'nspanel_haui/virtual_panel';
+
+  /**
+   * @param {object} hass - Home Assistant frontend object (connection, callWS)
+   * @param {object} opts - see PanelSession, plus:
+   * @param {function(object): void} [opts.onAction] - brightness/sound/display actions
+   */
+  constructor(hass, opts) {
+    super(hass, opts);
+    this.onAction = opts.onAction || (() => {});
+    this.sandboxChanged = false;
+    this.brightness = 100;
+    this._screenOff = false;
+    this._openHome = Boolean(opts.openHome);
+  }
+
+  get live() {
+    return false;
+  }
+
+  /** The simulated display, driven by the preview's own brightness/off control. */
+  get displayOff() {
+    return this._screenOff;
+  }
+
+  /** CSS brightness of the screen; a dimmed panel stays readable. */
+  get screenBrightness() {
+    return Math.max(this.brightness, 15) / 100;
+  }
+
+  _attach(layout, iconChars) {
+    super._attach(layout, iconChars);
+    if (this._openHome) {
+      this._openHome = false;
+      this.openHome();
+    }
+  }
+
+  _applyMode(message) {
+    switch (message.type) {
+      case 'request':
+        this._answer(message.kind, message.name);
+        return true;
+      case 'action':
+        if (message.name === 'set_brightness') {
+          this.brightness = Number(message.value) || 0;
+        } else if (message.name === 'display_off') {
+          this._screenOff = true;
+        } else if (message.name === 'display_on') {
+          this._screenOff = false;
+        }
+        this.onAction(message);
+        this.onUpdate();
+        return true;
+      case 'idle':
+        this.idle = Boolean(message.active);
+        this.onUpdate();
+        return true;
+      case 'sandbox':
+        this.sandboxChanged = Boolean(message.changed);
+        this.onUpdate();
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  _answer(kind, name) {
+    let payload;
+    try {
+      payload = this.display.readResponse(kind, name);
+    } catch (err) {
+      this.onError(err.message);
+      return;
+    }
+    this.sendEvent('esphome.read_response', payload);
+  }
+
+  /** Toggle the virtual app's idle page: open it, or wake back to the panel. */
+  idleTimeout() {
+    return this._send('idle');
+  }
+
+  /**
+   * Start the sandbox over on its home panel: no simulated states, no idle
+   * page and a fresh inactivity clock.
+   */
+  openHome() {
+    return this._send('home');
+  }
+
+  /**
+   * Open one of the device's panels by key; `idle` opens it as the idle page.
+   * @param {string} key
+   * @param {boolean} [idle]
+   */
+  openPanel(key, idle = false) {
+    return this._send('open', { key, idle });
+  }
+
+  /** Drop all simulated states so entities show their real Home Assistant state. */
+  async resetSandbox() {
+    await this.hass.callWS({
+      type: `${VirtualPanelSession.API}/reset_sandbox`,
+      session_id: this.sessionId,
+    });
+    this.onUpdate();
+  }
+}

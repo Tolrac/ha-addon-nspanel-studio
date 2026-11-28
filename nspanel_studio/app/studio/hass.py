@@ -339,6 +339,38 @@ class HassClient:
                 return dev["id"]
         return None
 
+    def esphome_entity_id(self, device_id: str | None, original_name: str, domain: str = "sensor") -> str | None:
+        """Entité ESPHome d'un appareil retrouvée par son nom d'origine (ex. « IP », « SSID », « RSSI »)."""
+        if not device_id:
+            return None
+        wanted = original_name.casefold()
+        found = [
+            e["entity_id"] for e in self.entity_registry
+            if e.get("platform") == "esphome" and e.get("device_id") == device_id and str(e.get("entity_id", "")).startswith(domain + ".")
+            and (e.get("original_name") or "").casefold() == wanted and not e.get("disabled_by")
+        ]
+        return found[0] if len(found) == 1 else None
+
+    def panel_entities(self, node_name: str) -> dict[str, Any]:
+        """Ce que l'éditeur lit dans les entités du panneau : Wi-Fi, capteur de température, luminosités."""
+        device_id = self.esphome_device_id(node_name)
+
+        def value(name: str) -> str | None:
+            eid = self.esphome_entity_id(device_id, name)
+            st = self.states.get(eid) if eid else None
+            return None if st is None or st.state in ("unknown", "unavailable", "") else st.state
+
+        try:
+            rssi = float(value("RSSI")) if value("RSSI") is not None else None
+        except ValueError:
+            rssi = None
+        return {
+            "ip": value("IP") or "", "ssid": value("SSID") or "", "rssi": rssi,
+            "temperature_entity_id": self.esphome_entity_id(device_id, "Temperature"),
+            "brightness_entity_id": self.esphome_entity_id(device_id, "Brightness Full", "number"),
+            "brightness_dim_entity_id": self.esphome_entity_id(device_id, "Brightness Dimmed", "number"),
+        }
+
     def esphome_service(self, node_name: str, action: str) -> str | None:
         """Nom du service HA `esphome.<noeud>_<action>` (le noeud est cherché parmi les services existants)."""
         services = (self.service_registry.get("esphome") or {}) if isinstance(self.service_registry, dict) else {}

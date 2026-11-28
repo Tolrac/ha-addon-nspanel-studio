@@ -257,13 +257,13 @@ class Manager:
         if app is not None:
             try:
                 status = await asyncio.wait_for(app.async_run_on_worker(app.get_device_status), 8)
-                status["device_info"].setdefault("temperature_entity_id", None)
+                status["device_info"].update(self.hass.panel_entities(name))
                 return status
             except Exception as err:  # noqa: BLE001
                 log.warning("Statut de %s indisponible : %s", name, err)
         return {"connected": False, "connection_state": "disabled" if app is None else "unknown", "current_page": "", "current_panel": "",
                 "logs": [], "device_info": {"name": name, "tft_version": "", "tft_required_version": "", "display_baud": None, "yaml_version": "", "ip": "",
-                                             "ssid": "", "rssi": None, "temperature_entity_id": None, "last_panel_update": None, "last_connection": None}}
+                                             "ssid": "", "rssi": None, "temperature_entity_id": None, "last_panel_update": None, "last_connection": None, **self.hass.panel_entities(name)}}
 
     def offline_hint(self, name: str) -> str:
         """Pourquoi un appareil ne peut pas se connecter : le nom ne correspond à aucun panneau ESPHome connecté à Home Assistant."""

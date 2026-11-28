@@ -625,7 +625,7 @@ class ThemeSidebar extends HauiDialog {
               .disabled=${changed === 0}
               @click=${this._resetTheme}
             >
-              ${t("Reset theme")}
+              ${t("Reset")}
             </ha-button>
             ${changed > 0
               ? html`<span class="haui-footer-changed">${t("{count} changed").replace("{count}", changed)}</span>`
@@ -646,7 +646,7 @@ class ThemeSidebar extends HauiDialog {
               .disabled=${!this._themeData()}
               @click=${this._dispatchSave}
             >
-              ${t("Apply theme")}
+              ${t("Apply")}
             </ha-button>
           </ha-dialog-footer>
         </div>

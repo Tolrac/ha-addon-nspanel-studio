@@ -76,8 +76,14 @@ Configuration ») : le flash remplace le firmware de Blackymas.
 
 ### Après le flash (les deux voies)
 
-4. **Réseau** : connecte-toi au Wi-Fi temporaire `nspanel-haui-xxxxxx` créé par le panneau et saisis ton Wi-Fi. Il redémarre sur ton réseau et garde ces
-   réglages lors des mises à jour.
+4. **Réseau** : le firmware HAUI ne contient pas ton Wi-Fi, donc le panneau crée son propre réseau, **ouvert (sans mot de passe)**, nommé `nspanel-haui-` suivi des 6 derniers
+   caractères de son adresse MAC (par exemple `nspanel-haui-a1b2c3`). Avec un téléphone ou un PC :
+   1. connecte-toi à ce réseau (si le téléphone dit « pas d'Internet », choisis de **rester connecté**) ;
+   2. une page de connexion s'ouvre toute seule (portail captif). Sinon, ouvre `http://192.168.4.1` dans un navigateur ;
+   3. choisis **ton Wi-Fi** dans la liste, saisis son mot de passe, puis valide (*Save*) ;
+   4. le panneau redémarre et rejoint ton réseau : le réseau `nspanel-haui-…` disparaît, c'est normal. Il garde ces réglages lors des mises à jour.
+
+   Le réseau `nspanel-haui-…` n'apparaît pas ? Attends 1 à 2 minutes après l'envoi du firmware. S'il n'apparaît toujours pas, regarde si le panneau est revenu sur ton Wi-Fi (ESPHome → nouvel appareil `nspanel-haui-…`). Sinon, il faudra le flasher par câble.
 5. **ESPHome** : ajoute le panneau à l'intégration ESPHome de Home Assistant. Si la clé de chiffrement est demandée, c'est la clé publique de l'image
    universelle : `TlNwYW5lbC1IQVVJLXVuaXZlcnNhbC1rZXktMDAwMDE=` (tout le monde la connaît : elle permet des installations sans fil).
 6. **Nettoyage** (seulement quand le nouveau panneau fonctionne) : supprime l'ancien appareil Blackymas dans ESPHome et l'automatisation du blueprint.

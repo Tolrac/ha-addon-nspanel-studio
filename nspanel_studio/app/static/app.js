@@ -89,7 +89,7 @@ function renderDevices() {
   if (!s) { $("#devices").innerHTML = '<div class="card empty">Chargement…</div>'; return; }
   $("#devices").innerHTML = s.devices.length ? s.devices.map((d) => {
     const info = d.device_info || {};
-    const sub = d.error ? d.error : d.connected ? `Page : ${esc(d.current_page || "—")}` : "En attente du panneau";
+    const sub = d.error ? d.error : d.connected ? `Page : ${esc(d.current_page || "—")}` : (d.hint ? "Panneau introuvable (voir le détail)" : "En attente du panneau");
     return `<div class="card dev ${S.sel === d.name ? "sel" : ""}" data-dev="${esc(d.name)}">
       <div class="dev-ico">${ICON_PANEL}</div>
       <div class="dev-body"><div class="dev-name truncate">${esc(d.name)}</div><div class="dev-sub truncate">${sub}</div></div>${badgeFor(d)}</div>`;
@@ -111,8 +111,8 @@ $("#discovered").addEventListener("click", async (e) => {
 
 async function addDevice(name) {
   try {
-    await post("api/devices", { name });
-    toast(`Appareil « ${name} » ajouté`);
+    const r = await post("api/devices", { name });
+    toast(r.warning ? `Appareil « ${name} » ajouté, mais : ${r.warning}` : `Appareil « ${name} » ajouté`, Boolean(r.warning));
     await refresh();
     await selectDevice(name);
   } catch (err) { toast(err.message, true); }
@@ -143,7 +143,7 @@ function openMigration() {
     password: !secret web_password</pre>Puis <b>transforme le bloc <code>ota:</code> en liste</b> et ajoute la plateforme web (un seul <code>ota:</code>) :<pre class="code">ota:
   - platform: esphome
     password: !secret ota_password
-  - platform: web_server</pre><i>Save</i> → <i>Install</i> → <i>Wirelessly</i>, puis attends le redémarrage du panneau.</li><li>Ouvre <code>http://adresse-IP-du-panneau/</code> (ou <code>http://nspanel.local/</code>), saisis l'identifiant et le mot de passe, descends à la section <b>OTA Update</b>, <i>Choose File</i> → <b>nspanel_haui_ota.bin</b>, puis <i>Update</i>. C'est un fichier OTA : ESPHome refuse les fichiers <i>factory</i> (n'utilise pas <b>nspanel_haui.bin</b>). L'interface peut ne plus répondre pendant l'envoi, c'est normal ; le panneau redémarre seul. Ne coupe pas l'alimentation (1 à 2 minutes).</li></ol><div class="note">Le formulaire n'apparaît pas ? Vérifie que l'installation <i>Wirelessly</i> s'est terminée et que ESPHome est en 2025.7.0 ou plus. La documentation ne parle pas de <code>version: 1</code> sous <code>web_server:</code> ; essaie sans cette ligne.</div><div class="note">Cette voie Wi-Fi n'est pas décrite dans la documentation de HAUI. Si le panneau ne redémarre pas, il faudra le flasher par câble avec <b>nspanel_haui.bin</b>.</div><div class="cat">Ensuite (les deux voies)</div><ol class="steps" start="4"><li>Le firmware HAUI ne contient pas ton Wi-Fi : le panneau crée son propre réseau, <b>ouvert (sans mot de passe)</b>, nommé <b>nspanel-haui-</b> + les 6 derniers caractères de son adresse MAC (par exemple <code>nspanel-haui-a1b2c3</code>). Avec un téléphone ou un PC :<ol type="a"><li>connecte-toi à ce réseau (si le téléphone dit « pas d'Internet », reste connecté) ;</li><li>une page de connexion s'ouvre seule (portail captif) ; sinon ouvre <code>http://192.168.4.1</code> ;</li><li>choisis <b>ton Wi-Fi</b> dans la liste, saisis son mot de passe, puis valide (<i>Save</i>) ;</li><li>le panneau redémarre sur ton réseau : <code>nspanel-haui-…</code> disparaît, c'est normal.</li></ol>Rien n'apparaît ? Attends 1 à 2 minutes après l'envoi, puis regarde si ESPHome propose déjà un nouvel appareil <code>nspanel-haui-…</code>.</li><li>Ajoute le panneau à l'intégration ESPHome de Home Assistant. Clé demandée (publique) : <code>TlNwYW5lbC1IQVVJLXVuaXZlcnNhbC1rZXktMDAwMDE=</code></li><li>Quand tout fonctionne seulement : supprime l'ancien appareil Blackymas dans ESPHome et son automatisation de blueprint.</li><li><b>N'installe pas l'intégration NSPanel HAUI</b> : Studio NSPanel la remplace (deux applications ne doivent pas piloter le même panneau). Ajoute le panneau ici, sous « Panneaux détectés ».</li><li>Environ une minute après la connexion, Studio installe l'écran (TFT 1.1.0, ≈ 11,5 Mo) : suis l'avancement dans l'onglet <i>Mises à jour</i> et ne coupe pas l'alimentation.</li></ol><div class="actions"><button class="btn-primary" id="mg-close" type="button">Fermer</button></div>`, true);
+  - platform: web_server</pre><i>Save</i> → <i>Install</i> → <i>Wirelessly</i>, puis attends le redémarrage du panneau.</li><li>Ouvre <code>http://adresse-IP-du-panneau/</code> (ou <code>http://nspanel.local/</code>), saisis l'identifiant et le mot de passe, descends à la section <b>OTA Update</b>, <i>Choose File</i> → <b>nspanel_haui_ota.bin</b>, puis <i>Update</i>. C'est un fichier OTA : ESPHome refuse les fichiers <i>factory</i> (n'utilise pas <b>nspanel_haui.bin</b>). L'interface peut ne plus répondre pendant l'envoi, c'est normal ; le panneau redémarre seul. Ne coupe pas l'alimentation (1 à 2 minutes).</li></ol><div class="note">Le formulaire n'apparaît pas ? Vérifie que l'installation <i>Wirelessly</i> s'est terminée et que ESPHome est en 2025.7.0 ou plus. La documentation ne parle pas de <code>version: 1</code> sous <code>web_server:</code> ; essaie sans cette ligne.</div><div class="note">Cette voie Wi-Fi n'est pas décrite dans la documentation de HAUI. Si le panneau ne redémarre pas, il faudra le flasher par câble avec <b>nspanel_haui.bin</b>.</div><div class="cat">Ensuite (les deux voies)</div><ol class="steps" start="4"><li>Le firmware HAUI ne contient pas ton Wi-Fi : le panneau crée son propre réseau, <b>ouvert (sans mot de passe)</b>, nommé <b>nspanel-haui-</b> + les 6 derniers caractères de son adresse MAC (par exemple <code>nspanel-haui-a1b2c3</code>). Avec un téléphone ou un PC :<ol type="a"><li>connecte-toi à ce réseau (si le téléphone dit « pas d'Internet », reste connecté) ;</li><li>une page de connexion s'ouvre seule (portail captif) ; sinon ouvre <code>http://192.168.4.1</code> ;</li><li>choisis <b>ton Wi-Fi</b> dans la liste, saisis son mot de passe, puis valide (<i>Save</i>) ;</li><li>le panneau redémarre sur ton réseau : <code>nspanel-haui-…</code> disparaît, c'est normal.</li></ol>Rien n'apparaît ? Attends 1 à 2 minutes après l'envoi, puis regarde si ESPHome propose déjà un nouvel appareil <code>nspanel-haui-…</code>.</li><li><b>Supprime d'abord l'ancienne entrée ESPHome (Blackymas)</b> et l'automatisation du blueprint : sinon HA rattache le nouveau panneau à cette entrée (même adresse MAC), ses entités restent indisponibles et aucun service HAUI n'apparaît.</li><li>Ajoute le panneau à l'intégration ESPHome (adresse IP du panneau ou <code>nspanel-haui-xxxxxx.local</code>). Clé demandée (publique) : <code>TlNwYW5lbC1IQVVJLXVuaXZlcnNhbC1rZXktMDAwMDE=</code></li><li><b>N'installe pas l'intégration NSPanel HAUI</b> : Studio NSPanel la remplace (deux applications ne doivent pas piloter le même panneau). Ajoute le panneau ici, sous « Panneaux détectés ».</li><li>Environ une minute après la connexion, Studio installe l'écran (TFT 1.1.0, ≈ 11,5 Mo) : suis l'avancement dans l'onglet <i>Mises à jour</i> et ne coupe pas l'alimentation.</li></ol><div class="actions"><button class="btn-primary" id="mg-close" type="button">Fermer</button></div>`, true);
   $("#mg-close").onclick = closeDialog;
 }
 
@@ -170,6 +170,8 @@ function renderStrip() {
   if (!d) return;
   const i = d.device_info || {};
   const bits = [CONFIG_STATE[d.connection_state] || "—"];
+  const hint = $("#hint");
+  if (hint) { hint.textContent = d.connected ? "" : (d.hint || ""); hint.classList.toggle("hidden", d.connected || !d.hint); }
   if (d.connected) bits.push(`page : ${d.current_page || "—"}`);
   if (i.yaml_version) bits.push(`firmware ${i.yaml_version}`);
   if (i.tft_version) bits.push(`écran ${i.tft_version}`);
@@ -186,7 +188,7 @@ function renderDetail() {
   const d = statusOf(S.sel) || {};
   box.innerHTML = `<div class="panel-head"><h2>${esc(S.sel)}</h2>${badgeFor(d)}<span class="grow"></span>
       <button class="icon-btn" id="dev-menu" type="button" aria-label="Options">⋮</button></div>
-    <div class="strip" id="strip"></div>
+    <div class="strip" id="strip"></div><div class="banner hidden" id="hint" style="margin:8px 0"></div>
     <div class="tabs"><button class="tab ${S.tab === "panels" ? "active" : ""}" data-tab="panels" type="button">Panneaux</button>
       <button class="tab ${S.tab === "settings" ? "active" : ""}" data-tab="settings" type="button">Réglages</button>
       <button class="tab ${S.tab === "updates" ? "active" : ""}" data-tab="updates" type="button">Mises à jour</button></div>

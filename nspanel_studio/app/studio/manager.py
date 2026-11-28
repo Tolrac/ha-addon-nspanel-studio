@@ -142,12 +142,13 @@ class Manager:
                     log.exception("Rechargement impossible pour « %s »", name)
 
     # ---- opérations de l'API
-    async def add_device(self, name: str) -> None:
+    async def add_device(self, name: str) -> str:
         name = name.strip()
         if not name:
             raise ValueError("Le nom de l'appareil est obligatoire.")
         self.storage.add_device(name)
         await self.reload(name)
+        return self.offline_hint(name)
 
     async def remove_device(self, name: str) -> None:
         async with self._lock:
@@ -244,6 +245,19 @@ class Manager:
         await self.reload(name)
 
     # ---- vues pour l'interface
+    def offline_hint(self, name: str) -> str:
+        """Pourquoi un appareil ne peut pas se connecter : le nom ne correspond à aucun panneau ESPHome connecté à Home Assistant."""
+        if not self.hass.connected:
+            return "Home Assistant n'est pas joignable."
+        if self.hass.esphome_service(name, "send_commands"):
+            return ""
+        nodes = self.hass.esphome_nodes()
+        if nodes:
+            return (f"Aucun panneau ESPHome HAUI connecté ne s'appelle « {name} ». Panneaux trouvés : " + ", ".join(n.replace("_", "-") for n in nodes)
+                    + ". Utilise ce nom (retire l'appareil et ajoute-le depuis « Panneaux détectés »).")
+        return (f"Aucun panneau HAUI n'est connecté à Home Assistant sous le nom « {name} ». Vérifie qu'il est ajouté à l'intégration ESPHome "
+                "(Paramètres → Appareils et services), qu'il est en ligne et qu'il n'est pas rattaché à une ancienne entrée (ancien nom).")
+
     async def device_status(self, name: str) -> dict[str, Any]:
         app = self.apps.get(name)
         status: dict[str, Any] = {"name": name, "running": app is not None, "error": self.errors.get(name, "")}
@@ -258,6 +272,8 @@ class Manager:
                 })
             except Exception as err:  # noqa: BLE001
                 status["error"] = status["error"] or str(err)
+            if not status.get("connected"):
+                status["hint"] = self.offline_hint(name)
         return status
 
     async def state(self) -> dict[str, Any]:

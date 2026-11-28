@@ -138,6 +138,12 @@ def main():
         check("appareil inconnu : 404", http(HUB + "/api/devices/absent")[0] == 404)
         check("suppression", http(HUB + "/api/devices/nspanel-haui", method="DELETE")[0] == 200)
         check("plus d'appareil", http(HUB + "/api/state")[1]["devices"] == [])
+
+        print("6. Appareil dont le nom ne correspond à aucun panneau : piste affichée")
+        code, add = http(HUB + "/api/devices", {"name": "autre-nom"})
+        check("ajout accepté avec un avertissement", code == 200 and "nspanel-haui" in add.get("warning", ""), add)
+        check("« hors ligne » avec la liste des panneaux trouvés", wait(lambda: "nspanel-haui" in (http(HUB + "/api/state")[1]["devices"][0].get("hint") or ""), 15), http(HUB + "/api/state")[1]["devices"])
+        check("nettoyage", http(HUB + "/api/devices/autre-nom", method="DELETE")[0] == 200)
     finally:
         for p in procs:
             p.terminate()

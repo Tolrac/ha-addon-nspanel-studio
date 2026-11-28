@@ -114,6 +114,7 @@ class HassClient:
         self._listeners: dict[str, dict[str, Callable[[Any], None]]] = {}
         self._subscribed: set[str] = set()
         self._on_connect: list[Callable[[], Any]] = []
+        self._refresh_handle: asyncio.TimerHandle | None = None
 
     # ---- cycle de vie
     def on_connect(self, coro_fn: Callable[[], Any]) -> None:
@@ -177,6 +178,9 @@ class HassClient:
         self.config.units.temperature_unit = (cfg.get("unit_system") or {}).get("temperature", "°C")
         self.states._data = {s["entity_id"]: State(s) for s in await self.call("get_states")}
         await self._subscribe("state_changed")
+        # services ESPHome, appareils et entités changent quand un panneau se (re)connecte : on relit les registres
+        for event_type in ("service_registered", "service_removed", "device_registry_updated", "entity_registry_updated"):
+            await self._subscribe(event_type)
         for event_type in list(self._listeners):
             await self._subscribe(event_type)
         await self.refresh_registries()
@@ -225,12 +229,21 @@ class HassClient:
             else:
                 self.states._data.pop(data.get("entity_id", ""), None)
             data = {"entity_id": data.get("entity_id"), "old_state": old, "new_state": new}
+        if etype in ("service_registered", "service_removed", "device_registry_updated", "entity_registry_updated"):
+            self._schedule_refresh()
+            return
         ev = SimpleNamespace(event_type=etype, data=data)
         for cb in list(self._listeners.get(etype, {}).values()):
             try:
                 cb(ev)
             except Exception:  # noqa: BLE001
                 log.exception("Erreur dans un écouteur d'événement %s", etype)
+
+    def _schedule_refresh(self) -> None:
+        """Relit les registres 2 s après le dernier changement (rafale d'événements à la connexion d'un panneau)."""
+        if self._refresh_handle is not None:
+            self._refresh_handle.cancel()
+        self._refresh_handle = self.loop.call_later(2, lambda: self.spawn(self.refresh_registries()))
 
     # ---- commandes
     async def call(self, type_: str, timeout: float = 30, **payload: Any) -> Any:

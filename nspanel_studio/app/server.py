@@ -32,7 +32,7 @@ from studio.manager import Manager, Storage  # noqa: E402
 BASE = Path(__file__).parent
 OPTIONS_FILE = Path(os.environ.get("OPTIONS_FILE", "/data/options.json"))
 OPTIONS = json.loads(OPTIONS_FILE.read_text()) if OPTIONS_FILE.exists() else {}
-VERSION = "0.7.3"
+VERSION = "0.7.4"
 ALLOWED_PEERS = {"172.30.32.2", "127.0.0.1", "::1"}
 
 logging.basicConfig(level=getattr(logging, str(OPTIONS.get("log_level", "info")).upper(), logging.INFO), format="%(asctime)s %(levelname)s %(message)s")
@@ -107,8 +107,8 @@ async def api_entities(request):
 
 async def api_device_add(request):
     data = await request.json()
-    await request.app["manager"].add_device(str(data.get("name", "")))
-    return web.json_response({"ok": True})
+    hint = await request.app["manager"].add_device(str(data.get("name", "")))
+    return web.json_response({"ok": True, "warning": hint})
 
 
 async def api_device_get(request):

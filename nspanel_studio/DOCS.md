@@ -84,9 +84,10 @@ Configuration ») : le flash remplace le firmware de Blackymas.
    4. le panneau redémarre et rejoint ton réseau : le réseau `nspanel-haui-…` disparaît, c'est normal. Il garde ces réglages lors des mises à jour.
 
    Le réseau `nspanel-haui-…` n'apparaît pas ? Attends 1 à 2 minutes après l'envoi du firmware. S'il n'apparaît toujours pas, regarde si le panneau est revenu sur ton Wi-Fi (ESPHome → nouvel appareil `nspanel-haui-…`). Sinon, il faudra le flasher par câble.
-5. **ESPHome** : ajoute le panneau à l'intégration ESPHome de Home Assistant. Si la clé de chiffrement est demandée, c'est la clé publique de l'image
+5. **Supprime d'abord l'ancienne entrée ESPHome (Blackymas)** dans Paramètres → Appareils et services → ESPHome, et l'automatisation du blueprint. Sinon Home Assistant
+   rattache le nouveau panneau à cette entrée (même adresse MAC) : ses entités restent indisponibles et aucun service HAUI n'apparaît.
+6. **ESPHome** : ajoute le panneau à l'intégration ESPHome (adresse IP du panneau ou `nspanel-haui-xxxxxx.local`). Si la clé de chiffrement est demandée, c'est la clé publique de l'image
    universelle : `TlNwYW5lbC1IQVVJLXVuaXZlcnNhbC1rZXktMDAwMDE=` (tout le monde la connaît : elle permet des installations sans fil).
-6. **Nettoyage** (seulement quand le nouveau panneau fonctionne) : supprime l'ancien appareil Blackymas dans ESPHome et l'automatisation du blueprint.
 7. **Studio NSPanel remplace l'intégration NSPanel HAUI** : n'installe pas `happydasch/nspanel_haui`, sinon deux applications piloteraient le même panneau.
    Ouvre *Studio NSPanel*, ajoute le panneau sous « Panneaux détectés », puis crée ses panneaux.
 8. **Écran** : environ une minute après la connexion, Studio installe le fichier d'affichage (TFT) proposé par la version (1.1.0 pour v0.5.8, ≈ 11,5 Mo).

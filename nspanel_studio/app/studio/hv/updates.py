@@ -9,6 +9,7 @@ from typing import Any
 from aiohttp import web
 
 from ..compat import HomeAssistantView, require_admin
+from ..styles import ROUNDED_TFT_NAME
 from .common import (
     ALL_DEVICES, ApiError, api_errors, body_device, device_app, for_each_app, json_object, query_device, running_apps, running_device_app, text_field,
 )
@@ -62,7 +63,13 @@ class DeviceUpdateTftView(HomeAssistantView):
     async def post(self, request: web.Request, entry_id: str) -> web.Response:
         args = _install_args(await json_object(request), "TFT")
         apps = running_apps(request.app["studio"], entry_id)
-        return await _install(self, apps, args, "install the TFT", lambda app, v, u: app.async_install_tft(v, u), _tft_error)
+        response = await _install(self, apps, args, "install the TFT", lambda app, v, u: app.async_install_tft(v, u), _tft_error)
+        # Le TFT « tuiles arrondies » installé par adresse active le dessin arrondi ; tout autre TFT le désactive.
+        device, _version, url = args
+        rounded = bool(url) and url.split("?")[0].rsplit("/", 1)[-1] == ROUNDED_TFT_NAME
+        for name in (apps if device == ALL_DEVICES else [device]):
+            request.app["studio"].manager.set_rounded(name, rounded)
+        return response
 
 
 class DeviceUpdateFirmwareView(HomeAssistantView):
@@ -99,6 +106,7 @@ class DeviceRepairDisplayView(HomeAssistantView):
         message = _tft_error(result)
         if message:
             raise ApiError(message, 502)
+        request.app["studio"].manager.set_rounded(device, False)  # l'écran repart sur le TFT de base
         return self.json({"status": "ok", "devices_updated": [device], "update": result})
 
 

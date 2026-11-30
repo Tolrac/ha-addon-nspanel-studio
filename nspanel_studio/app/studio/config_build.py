@@ -28,7 +28,7 @@ from haui.device_config import (
 from haui.mapping.color import BUILTIN_THEMES
 from haui.mapping.const import DEFAULT_CONFIG
 
-from .styles import STUDIO_THEMES, apply_tile_style
+from .styles import STUDIO_THEMES, apply_tile_style, set_rounded_tiles
 
 log = logging.getLogger("nspanel_studio.config")
 
@@ -84,6 +84,7 @@ def build_config_dict(store: Mapping[str, Any], device_name: str) -> dict[str, A
     # style des tuiles de l'appareil (copie : le stockage n'est jamais modifié)
     tile_style = ((store.get("devices") or {}).get(device_name) or {}).get("style", {}).get("tile_style", "")
     apply_tile_style(cfg.get("panels", []), tile_style)
+    set_rounded_tiles(device_name, bool(((store.get("devices") or {}).get(device_name) or {}).get("style", {}).get("rounded_tiles", False)))
     for dev in devices:
         apply_tile_style(dev.get("panels", []), tile_style)
 

@@ -1,5 +1,5 @@
 name: "Studio NSPanel"
-version: "0.8.1"
+version: "0.9.0"
 slug: nspanel_studio
 description: "Interface tactile du Sonoff NSPanel configurée depuis Home Assistant : pages, tuiles, notifications, veille et gestes."
 url: "https://github.com/tolrac/ha-addon-nspanel-studio"

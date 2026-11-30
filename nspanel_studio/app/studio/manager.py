@@ -20,7 +20,7 @@ from haui.mapping.panel import get_user_panel_type_descriptors
 
 from .app import NSPanelHAUI
 from .config_build import build_config_dict, empty_device, empty_store
-from .styles import STUDIO_THEMES, TILE_STYLES
+from .styles import STUDIO_THEMES, TILE_STYLES, set_rounded_tiles
 from .validate import validate_device_config
 from .hass import HassClient
 
@@ -179,9 +179,21 @@ class Manager:
         if tile not in TILE_STYLES:
             raise ValueError("Style de tuiles inconnu : " + tile)
         dev = self.storage.device(name)
-        dev["style"] = {"tile_style": tile}
+        dev["style"] = {**(dev.get("style") or {}), "tile_style": tile}
+        if "rounded_tiles" in style:
+            dev["style"]["rounded_tiles"] = bool(style["rounded_tiles"])
         self.storage.save()
         await self.reload(name)
+
+    def set_rounded(self, name: str, enabled: bool) -> None:
+        """Note que le panneau a (ou n'a plus) le TFT « tuiles arrondies » ; la page grille s'en sert au prochain dessin, sans redémarrage."""
+        if name not in self.storage.names():
+            return
+        dev = self.storage.device(name)
+        if bool((dev.get("style") or {}).get("rounded_tiles", False)) != enabled:
+            dev["style"] = {**(dev.get("style") or {}), "rounded_tiles": enabled}
+            self.storage.save()
+        set_rounded_tiles(name, enabled)
 
     async def set_panels(self, name: str, panels: list[dict[str, Any]]) -> None:
         if not isinstance(panels, list):
@@ -310,7 +322,7 @@ class Manager:
     def device_view(self, name: str) -> dict[str, Any]:
         dev = self.storage.device(name)
         return {"name": name, "config": {**{k: v for k, v in DEVICE_CONFIG.items() if k not in ("panels", "name")}, **dev["config"]}, "panels": dev["panels"],
-                "style": {"tile_style": dev.get("style", {}).get("tile_style", "")}}
+                "style": {"tile_style": dev.get("style", {}).get("tile_style", ""), "rounded_tiles": bool(dev.get("style", {}).get("rounded_tiles", False))}}
 
     @staticmethod
     def panel_types(language: str = "fr") -> list[dict]:

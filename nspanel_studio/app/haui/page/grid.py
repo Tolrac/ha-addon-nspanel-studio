@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import json
-from pathlib import Path
 from typing import Any
 
 from ..abstract.component import Component, ComponentRegistry
@@ -14,30 +12,10 @@ from ..mapping.color import active_tile_color
 from ..mapping.const import InternalItemType
 from ..mapping.descriptor import PageDescriptor, PageOption, _
 from ..mapping.icons import ICO_NEXT_PAGE
-from ..utils.color import mix_rgb565
 from ..utils.text import TextBox, fit_line
 
-# Studio : tuiles à bords arrondis (TFT « tuiles arrondies », paysage seulement).
-# Chaque plaque est une image de la tuile ; le TFT en embarque une par couple (fond de page, couleur de tuile).
-_PLATES_FILE = Path(__file__).resolve().parent.parent / "mapping" / "tile_plates.json"
-try:
-    _PLATES = {(p["bg"], p["tile"]): p["pic"] for p in json.loads(_PLATES_FILE.read_text(encoding="utf-8"))}
-except (OSError, ValueError, KeyError):
-    _PLATES = {}
-# Appareils dont le panneau a le TFT « tuiles arrondies » (rempli par Studio : studio/manager.py, studio/hv/updates.py).
-ROUNDED_DEVICES: set[str] = set()
-_OFF_TILE_MIX = 0.07  # même formule que dans les images (tools : build_tiles.py)
-
-
-def off_tile_color(background: int, text: int) -> int:
-    """Fond d'une tuile éteinte : le fond de page, légèrement éclairci vers la couleur du texte."""
-    return mix_rgb565(background, text, _OFF_TILE_MIX)
-
-
-_STATE_BOX = TextBox(124, 24, 2, 24)
-
 _NAME_BOXES = {
-    "landscape": TextBox(124, 24, 2, 20),
+    "landscape": TextBox(128, 30, 2, 20),
     "portrait": TextBox(135, 32, 2, 20),
 }
 
@@ -136,18 +114,6 @@ class GridPage(PagedItemsMixin, HAUIPage):
         g6_name=Component(35, "g6Name"),
         g6_ovl=Component(36, "g6Overlay"),
         g6_power=Component(37, "g6Power"),
-        g1_state=Component(38, "g1State"),
-        g1_pct=Component(39, "g1Pct"),
-        g2_state=Component(40, "g2State"),
-        g2_pct=Component(41, "g2Pct"),
-        g3_state=Component(42, "g3State"),
-        g3_pct=Component(43, "g3Pct"),
-        g4_state=Component(44, "g4State"),
-        g4_pct=Component(45, "g4Pct"),
-        g5_state=Component(46, "g5State"),
-        g5_pct=Component(47, "g5Pct"),
-        g6_state=Component(48, "g6State"),
-        g6_pct=Component(49, "g6Pct"),
     )
 
     # definitions
@@ -160,11 +126,6 @@ class GridPage(PagedItemsMixin, HAUIPage):
     def prepare(self) -> None:
         self._init_paging()
         self._item_mapping: list = []
-
-    @property
-    def _rounded(self) -> bool:
-        """Tuiles arrondies : paysage seulement (le TFT portrait n'a pas les composants d'état et de pourcentage)."""
-        return bool(_PLATES) and not self.app.device.is_portrait and self.app.device.get("name") in ROUNDED_DEVICES
 
     def start_panel(self, panel: HAUIPanel) -> None:
         # set vars
@@ -207,14 +168,6 @@ class GridPage(PagedItemsMixin, HAUIPage):
             self.set_function_component(btn, btn.name, row_index=i, visible=False)
             self.set_function_component(ico, ico.name, row_index=i, visible=False)
             self.set_function_component(name, name.name, row_index=i, visible=False)
-            if self._rounded:
-                state = getattr(self.COMPONENTS, f"g{i + 1}_state")
-                pct = getattr(self.COMPONENTS, f"g{i + 1}_pct")
-                self.set_function_component(state, state.name, row_index=i, visible=False)
-                self.set_function_component(pct, pct.name, row_index=i, visible=False)
-                # les textes recouvrent l'overlay : un appui dessus fait la même chose qu'un appui sur la tuile
-                for comp in (state, pct):
-                    grid_ovl_callbacks[comp] = lambda event, component, _ovl=ovl: self.callback_grid_entries(event, _ovl)
         self.on_release(power_btn_callbacks)
         self.on_release(grid_ovl_callbacks)
 
@@ -288,8 +241,6 @@ class GridPage(PagedItemsMixin, HAUIPage):
             back_color = active_tile_color(
                 self.get_color("background"), self.get_color("entity_on")
             )
-        elif self._rounded:
-            back_color = off_tile_color(self.get_color("background"), text_color)
         color_pressed: Any = self.get_color("component_text")
         back_color_pressed: Any = self.get_color("component_pressed")
         power_color: Any = self.get_color("entity_on") if active else back_color_pressed
@@ -350,16 +301,6 @@ class GridPage(PagedItemsMixin, HAUIPage):
                 btn_args["back_color_pressed"] = back_color_pressed
                 if power_visible:
                     power_args["back_color_pressed"] = back_color_pressed
-            if self._rounded:
-                self._set_plate(btn, back_color)
-                for key in ("state", "pct"):
-                    extra = {"visible": True}
-                    if text_color is not None:
-                        extra["color"] = text_color
-                    if back_color is not None:
-                        extra["back_color"] = back_color
-                    comp = getattr(self.COMPONENTS, f"g{idx}_{key}")
-                    self.update_function_component(comp.name, None, **extra)
             self.update_function_component(ico.name, None, **ico_args)
             self.update_function_component(name.name, None, **name_args)
             self.update_function_component(btn.name, None, **btn_args)
@@ -367,10 +308,7 @@ class GridPage(PagedItemsMixin, HAUIPage):
             self.update_grid_entry(idx)
             self.update_function_component(power.name, None, **power_args)
         else:
-            hidden = [btn, ico, name, ovl, power]
-            if self._rounded:
-                hidden += [getattr(self.COMPONENTS, f"g{idx}_state"), getattr(self.COMPONENTS, f"g{idx}_pct")]
-            for x in hidden:
+            for x in [btn, ico, name, ovl, power]:
                 self.update_function_component(x.name, visible=False)
 
     def update_grid_entry(self, idx: int) -> None:
@@ -390,8 +328,6 @@ class GridPage(PagedItemsMixin, HAUIPage):
             )
             self.set_component_text_color(ico, item.get_color())
             self.set_component_text(ico, item.get_icon())
-            if self._rounded:
-                self._update_state_texts(idx, item)
             if self.is_power_visible(item):
                 power = getattr(self.COMPONENTS, f"g{idx}_power")
                 _, _, _, _, power_color = self.get_grid_colors(item)
@@ -406,53 +342,6 @@ class GridPage(PagedItemsMixin, HAUIPage):
             self.set_component_text(name, "")
             self.set_component_text_color(ico, self.get_color("text"))
             self.set_component_text(ico, "")
-            if self._rounded:
-                for key in ("state", "pct"):
-                    self.set_component_text(getattr(self.COMPONENTS, f"g{idx}_{key}"), "")
-
-    def _set_plate(self, btn: Component, back_color: Any) -> None:
-        """Dessine la tuile avec l'image arrondie qui va à ces couleurs ; sans image, retombe sur la tuile unie."""
-        pic = _PLATES.get((self.get_color("background"), back_color))
-        if pic is None:
-            self.send_cmd(f"{btn.name}.sta=1")
-            return
-        self.send_cmd(f"{btn.name}.sta=2")
-        self.send_cmd(f"{btn.name}.pic={pic}")
-        self.send_cmd(f"{btn.name}.pic2={pic}")
-
-    def _update_state_texts(self, idx: int, item: HAUIItem) -> None:
-        state = getattr(self.COMPONENTS, f"g{idx}_state")
-        pct = getattr(self.COMPONENTS, f"g{idx}_pct")
-        state_text = "" if item.is_internal() else item.translate_item_state()
-        pct_text = "" if self.is_power_visible(item) else self._item_percent(item)
-        self.set_component_text(state, fit_line([state_text], 0, _STATE_BOX) if state_text else "")
-        if pct_text:
-            self.update_function_component(pct.name, visible=True)
-        else:
-            self.update_function_component(pct.name, visible=False)
-        self.set_component_text(pct, pct_text)
-
-    @staticmethod
-    def _item_percent(item: HAUIItem) -> str:
-        """Le pourcentage affiché en haut à droite : luminosité, position du volet, vitesse du ventilateur, volume."""
-        if item.is_internal():
-            return ""
-        item_type = item.get_item_type()
-        value: Any = None
-        if item_type == "light":
-            brightness = item.get_item_attr("brightness")
-            value = None if brightness is None else brightness * 100 / 255
-        elif item_type == "cover":
-            value = item.get_item_attr("current_position")
-        elif item_type == "fan":
-            value = item.get_item_attr("percentage")
-        elif item_type == "media_player" and item.get_item_state() in ("playing", "paused", "on"):
-            volume = item.get_item_attr("volume_level")
-            value = None if volume is None else volume * 100
-        try:
-            return f"{round(float(value))}%" if value is not None else ""
-        except (TypeError, ValueError):
-            return ""
 
     # callback
 

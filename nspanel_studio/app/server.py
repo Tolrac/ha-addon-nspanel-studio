@@ -34,7 +34,7 @@ from studio.manager import Manager, Storage  # noqa: E402
 BASE = Path(__file__).parent
 OPTIONS_FILE = Path(os.environ.get("OPTIONS_FILE", "/data/options.json"))
 OPTIONS = json.loads(OPTIONS_FILE.read_text()) if OPTIONS_FILE.exists() else {}
-VERSION = "0.9.0"
+VERSION = "0.9.1"
 ALLOWED_PEERS = {"172.30.32.2", "127.0.0.1", "::1"}
 
 logging.basicConfig(level=getattr(logging, str(OPTIONS.get("log_level", "info")).upper(), logging.INFO), format="%(asctime)s %(levelname)s %(message)s")

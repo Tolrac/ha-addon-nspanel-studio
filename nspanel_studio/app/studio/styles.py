@@ -81,14 +81,4 @@ def apply_tile_style(panels: list[dict[str, Any]], tile_style: str) -> None:
                 item.setdefault(field, _by_state(on, off))
 
 
-ROUNDED_TFT_NAME = "nspanel_haui_rounded.tft"  # le TFT « tuiles arrondies » (display/ du dépôt)
-
-
-def set_rounded_tiles(device_name: str, enabled: bool) -> None:
-    """Dit à la page grille si le panneau a le TFT « tuiles arrondies » (sinon elle dessine les tuiles unies, comme HAUI)."""
-    from haui.page import grid
-
-    (grid.ROUNDED_DEVICES.add if enabled else grid.ROUNDED_DEVICES.discard)(device_name)
-
-
 ALL_THEMES: dict[str, dict[str, Any]] = {**BUILTIN_THEMES, **STUDIO_THEMES}
